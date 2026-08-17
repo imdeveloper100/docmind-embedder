@@ -11,15 +11,17 @@ from chunking import split_text
 
 load_dotenv()
 
-EMBEDDING_MODEL = "text-embedding-3-small"
+EMBEDDING_MODEL = "mistral-embed"
+# Mistral exposes an OpenAI-compatible surface, so the OpenAI SDK works verbatim.
+MISTRAL_BASE_URL = "https://api.mistral.ai/v1"
 
 logger = logging.getLogger("docmind-embedder")
 
-api_key = os.getenv("OPENAI_API_KEY")
+api_key = os.getenv("MISTRAL_API_KEY")
 if not api_key:
-    raise RuntimeError("OPENAI_API_KEY is not set. Copy .env.example to .env first.")
+    raise RuntimeError("MISTRAL_API_KEY is not set. Copy .env.example to .env first.")
 
-client = OpenAI(api_key=api_key)
+client = OpenAI(api_key=api_key, base_url=MISTRAL_BASE_URL)
 
 app = FastAPI(title="docmind-embedder")
 

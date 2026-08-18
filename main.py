@@ -17,11 +17,22 @@ MISTRAL_BASE_URL = "https://api.mistral.ai/v1"
 
 logger = logging.getLogger("docmind-embedder")
 
-api_key = os.getenv("MISTRAL_API_KEY")
-if not api_key:
-    raise RuntimeError("MISTRAL_API_KEY is not set. Copy .env.example to .env first.")
+_client: OpenAI | None = None
 
-client = OpenAI(api_key=api_key, base_url=MISTRAL_BASE_URL)
+
+def get_client() -> OpenAI:
+    """Lazy client so missing env vars do not crash the whole serverless import."""
+    global _client
+    if _client is None:
+        api_key = os.getenv("MISTRAL_API_KEY")
+        if not api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="MISTRAL_API_KEY is not set. Add it in Vercel Project Settings → Environment Variables.",
+            )
+        _client = OpenAI(api_key=api_key, base_url=MISTRAL_BASE_URL)
+    return _client
+
 
 app = FastAPI(title="docmind-embedder")
 
@@ -59,16 +70,20 @@ class EmbedQueryResponse(BaseModel):
 
 def embed(texts: list[str]) -> list[list[float]]:
     try:
-        response = client.embeddings.create(model=EMBEDDING_MODEL, input=texts)
+        response = get_client().embeddings.create(model=EMBEDDING_MODEL, input=texts)
     except OpenAIError as exc:
         logger.exception("Embedding request failed")
         raise HTTPException(status_code=502, detail=f"Embedding failed: {exc}") from exc
     return [item.embedding for item in response.data]
 
 
+@app.get("/")
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "mistralConfigured": "yes" if os.getenv("MISTRAL_API_KEY") else "no",
+    }
 
 
 @app.post("/chunk-and-embed", response_model=ChunkAndEmbedResponse)
